@@ -9,7 +9,7 @@ const readline = require('readline');
   await page.goto('https://kalvium.community/internships');
 
   console.log('👉 Click "Continue with Google"');
-  console.log('👉 Select sahil.kharatmol@kalvium.community');
+  console.log('👉 Select om.jadhav@kalvium.community');
   console.log('👉 WAIT until you see the Kalvium page');
   console.log('👉 THEN press ENTER here');
 

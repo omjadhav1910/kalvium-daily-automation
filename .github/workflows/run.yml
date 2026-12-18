@@ -2,7 +2,7 @@ name: Kalvium Daily Report
 
 on:
   schedule:
-    - cron: '30 10 * * 1-5'   # Mon–Fri at 4:00 PM IST (10:30 AM UTC)
+    - cron: '30 8 * * *'   # Daily at 2:00 PM IST (8:30 AM UTC)
   workflow_dispatch:
 
 jobs:

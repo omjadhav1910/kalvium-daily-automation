@@ -7,7 +7,7 @@ on:
 
 jobs:
   run:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
   
     steps:
       - uses: actions/checkout@v4
@@ -20,9 +20,27 @@ jobs:
       - run: npx playwright install chromium
 
       - name: Run automation
+        id: automation
         run: npm start
         env:
           AUTH_STATE: ${{ secrets.AUTH_STATE }}
+
+      - name: Send submitted report email
+        if: success()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 587
+          username: ${{ secrets.EMAIL_USERNAME }}
+          password: ${{ secrets.EMAIL_PASSWORD }}
+          subject: ✅ Kalvium Daily Report submitted
+          to: ${{ secrets.EMAIL_TO }}
+          from: Kalvium Automation <${{ secrets.EMAIL_USERNAME }}>
+          body: |
+            ✅ The Kalvium daily report was submitted successfully.
+
+            Report content:
+            ${{ steps.automation.outputs.report }}
 
       - name: Upload error screenshot
         if: failure()
@@ -52,9 +70,11 @@ jobs:
           from: Kalvium Automation <${{ secrets.EMAIL_USERNAME }}>
           body: |
             ❌ Kalvium daily automation failed.
+            Check the run link to see whether submission completed before the failure. Do not retry until you confirm the status, to avoid a duplicate report.
             Repo: ${{ github.repository }}
             Workflow: ${{ github.workflow }}
             Branch: ${{ github.ref_name }}
             Run link:
             https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            If the run shows a login page, run "node login.js" locally and update the AUTH_STATE GitHub secret with the new storage state.
 

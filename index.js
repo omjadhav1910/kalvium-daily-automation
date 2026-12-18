@@ -1,4 +1,6 @@
 const { chromium } = require('@playwright/test');
+const fs = require('node:fs');
+const { randomUUID } = require('node:crypto');
 
 const BACKUP_TASK = `
 📋 Tasks completed today :
@@ -11,16 +13,46 @@ const BACKUP_TASK = `
 • No blockers faced
 `.trim();
 
+function getStorageState() {
+  const authState = process.env.AUTH_STATE;
+  if (authState) {
+    let state;
+    try {
+      state = JSON.parse(authState);
+    } catch {
+      throw new Error('AUTH_STATE is not valid JSON. Refresh the GitHub secret with a new storage state.');
+    }
+
+    if (!state || !Array.isArray(state.cookies) || !Array.isArray(state.origins)) {
+      throw new Error('AUTH_STATE has an invalid Playwright storage-state format. Run "node login.js" and refresh the GitHub secret.');
+    }
+    return state;
+  }
+
+  if (fs.existsSync('auth.json')) {
+    return 'auth.json';
+  }
+
+  throw new Error('No authentication state found. Run "node login.js" locally, or set the AUTH_STATE environment variable.');
+}
+
+function writeReportOutput(report) {
+  if (!process.env.GITHUB_OUTPUT) return;
+
+  const delimiter = `REPORT_${randomUUID()}`;
+  fs.appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `report<<${delimiter}\n${report}\n${delimiter}\n`
+  );
+}
+
 (async () => {
   const finalText = BACKUP_TASK;
+  const storageState = getStorageState();
 
   const browser = await chromium.launch({ headless: true });
 
-  const context = await browser.newContext({
-    storageState: process.env.AUTH_STATE
-      ? JSON.parse(process.env.AUTH_STATE)
-      : undefined
-  });
+  const context = await browser.newContext({ storageState });
 
   const page = await context.newPage();
 
@@ -30,10 +62,8 @@ const BACKUP_TASK = `
     });
     await page.waitForTimeout(5000); // Give it some extra time to load
 
-    const currentUrl = page.url();
-    console.log(`Current URL: ${currentUrl}`);
-
     // Check if we got redirected to a login page (session expired)
+    const currentUrl = page.url();
     const bodyText = await page.evaluate(() => document.body.innerText);
     if (currentUrl.includes('login') || bodyText.includes('Continue with Google') || bodyText.includes('Sign in')) {
       throw new Error('❌ Session expired! You have been redirected to the login page. Please run "node login.js" locally and update the AUTH_STATE secret in GitHub.');
@@ -101,16 +131,13 @@ const BACKUP_TASK = `
     // Allow network to finish
     await page.waitForTimeout(2000);
     console.log('✅ Successfully submitted the daily report!');
+    writeReportOutput(finalText);
   } catch (error) {
     console.error('❌ Automation failed:', error.message);
     // Take a screenshot of the page where it failed
     await page.screenshot({ path: 'error-screenshot.png', fullPage: true });
     console.log('📸 Saved error screenshot to error-screenshot.png');
-    
-    // Dump some page text to the console to help debug if UI changed
-    const textSnippet = await page.evaluate(() => document.body.innerText.substring(0, 1000));
-    console.log('📄 Page content snippet:\n', textSnippet);
-    
+
     throw error;
   } finally {
     await browser.close();
